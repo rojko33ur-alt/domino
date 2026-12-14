@@ -113,25 +113,44 @@ class MainActivity : FlutterActivity() {
         try {
             val serviceIntent = Intent(this, MediaProjectionService::class.java)
                 .setAction(MediaProjectionService.ACTION_START)
+                .putExtra(MediaProjectionService.EXTRA_RESULT_CODE, resultCode)
+                .putExtra(MediaProjectionService.EXTRA_RESULT_DATA, data)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(serviceIntent)
             } else {
                 startService(serviceIntent)
             }
+        } catch (error: Exception) {
+            flutterResult?.error(
+                "capture_start",
+                error.message ?: "تعذر تشغيل خدمة تسجيل الشاشة.",
+                null
+            )
+        }
+    }
 
-            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projection = manager.getMediaProjection(resultCode, data)
+    private fun onProjectionReady(currentProjection: MediaProjection) {
+        try {
+            projection = currentProjection
             setupCapture()
-            flutterResult?.success(true)
+            pendingStart?.success(true)
+            pendingStart = null
             moveTaskToBack(true)
         } catch (error: Exception) {
             stopProjection()
-            flutterResult?.error(
+            pendingStart?.error(
                 "capture_start",
                 error.message ?: "تعذر تجهيز تسجيل الشاشة.",
                 null
             )
+            pendingStart = null
         }
+    }
+
+    private fun onProjectionError(message: String) {
+        pendingStart?.error("capture_start", message, null)
+        pendingStart = null
+        stopProjection()
     }
 
     private fun setupCapture() {
@@ -291,6 +310,19 @@ class MainActivity : FlutterActivity() {
         private const val PROJECTION_REQUEST = 9911
         private const val NOTIFICATION_REQUEST = 9912
         private var activeActivity: MainActivity? = null
+
+        fun onProjectionReady(projection: MediaProjection) {
+            val activity = activeActivity
+            if (activity == null) {
+                projection.stop()
+            } else {
+                activity.onProjectionReady(projection)
+            }
+        }
+
+        fun onProjectionError(message: String) {
+            activeActivity?.onProjectionError(message)
+        }
 
         fun captureFromNotification() {
             activeActivity?.attemptCapture()
