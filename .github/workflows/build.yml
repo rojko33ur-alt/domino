@@ -49,6 +49,7 @@ jobs:
           mkdir -p android/app/src/main/kotlin/com/example/domino_coach
           cp native/android/app/src/main/kotlin/com/example/domino_coach/MainActivity.kt android/app/src/main/kotlin/com/example/domino_coach/MainActivity.kt
           cp native/android/app/src/main/kotlin/com/example/domino_coach/MediaProjectionService.kt android/app/src/main/kotlin/com/example/domino_coach/MediaProjectionService.kt
+          cp native/android/app/src/main/kotlin/com/example/domino_coach/FloatingAdviceService.kt android/app/src/main/kotlin/com/example/domino_coach/FloatingAdviceService.kt
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
 
       - name: Analyze sources

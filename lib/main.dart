@@ -103,24 +103,32 @@ class _CoachScreenState extends State<CoachScreen> {
         _output = 'افتح Pito واجعل يدك والطاولة ظاهرتين، ثم اضغط «تحليل الآن» '
             'من إشعار التطبيق.';
       });
+      await _capture.showAdvice(
+        'جاهز لالتقاط Pito. اضغط «تحليل الآن» من الإشعار.',
+      );
 
       final image = await _capture.capture();
       if (!mounted) return;
       setState(() => _output = 'تم الالتقاط. جارٍ إرسال الصورة إلى Gemini…');
+      await _capture.showAdvice('تم الالتقاط. جارٍ التحليل عبر Gemini…');
 
       final json = await _gemini.analyzeImage(
         imageBytes: image,
         apiKey: apiKey,
       );
+      await _capture.logAnalysis(json.toString());
       final parsed = AnalysisResult.fromGemini(
         json,
         source: 'لقطة شاشة',
         rawText: '',
       );
+      final advice = _buildAdvice(parsed);
       if (!mounted) return;
-      setState(() => _output = _buildAdvice(parsed));
+      setState(() => _output = advice);
+      await _capture.showAdvice(advice);
     } catch (error) {
       if (mounted) setState(() => _output = error.toString());
+      await _capture.showAdvice(error.toString());
     } finally {
       await _capture.stop();
       if (mounted) setState(() => _busy = false);

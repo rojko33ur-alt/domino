@@ -11,10 +11,13 @@ import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Display
 import android.hardware.display.DisplayManager
 import io.flutter.embedding.android.FlutterActivity
@@ -44,6 +47,19 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "startCapture" -> startCapture(result)
                 "capture" -> waitForNotificationCapture(result)
+                "showAdvice" -> {
+                    val text = call.arguments as? String ?: "لا توجد نتيجة."
+                    startService(
+                        Intent(this, FloatingAdviceService::class.java)
+                            .setAction(FloatingAdviceService.ACTION_SHOW)
+                            .putExtra(FloatingAdviceService.EXTRA_TEXT, text)
+                    )
+                    result.success(true)
+                }
+                "logAnalysis" -> {
+                    Log.d("PitoAI", "Analysis received: ${call.arguments}")
+                    result.success(true)
+                }
                 "stopCapture" -> {
                     pendingCapture?.error("cancelled", "أُلغي التقاط الشاشة.", null)
                     pendingCapture = null
@@ -65,6 +81,20 @@ class MainActivity : FlutterActivity() {
             return
         }
         pendingStart = result
+        requestRequiredPermissions()
+    }
+
+    private fun requestRequiredPermissions() {
+        if (!Settings.canDrawOverlays(this)) {
+            startActivityForResult(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                ),
+                OVERLAY_REQUEST
+            )
+            return
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -102,6 +132,19 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Required by the platform screen-capture consent flow")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == OVERLAY_REQUEST) {
+            if (Settings.canDrawOverlays(this)) {
+                requestRequiredPermissions()
+            } else {
+                pendingStart?.error(
+                    "overlay",
+                    "اسمح بالظهور فوق التطبيقات لعرض النصيحة فوق Pito.",
+                    null
+                )
+                pendingStart = null
+            }
+            return
+        }
         if (requestCode != PROJECTION_REQUEST) return
         val flutterResult = pendingStart
         pendingStart = null
@@ -221,6 +264,7 @@ class MainActivity : FlutterActivity() {
 
         try {
             val bytes = encodeJpeg(image)
+            Log.d("PitoAI", "Screenshot received: ${bytes.size} bytes")
             pendingCapture?.success(bytes)
             pendingCapture = null
             val openApp = Intent(this, MainActivity::class.java)
@@ -309,6 +353,7 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL_NAME = "domino_coach/capture"
         private const val PROJECTION_REQUEST = 9911
         private const val NOTIFICATION_REQUEST = 9912
+        private const val OVERLAY_REQUEST = 9913
         private var activeActivity: MainActivity? = null
 
         fun onProjectionReady(projection: MediaProjection) {

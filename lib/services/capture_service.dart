@@ -29,6 +29,14 @@ class CaptureService {
     }
   }
 
+  Future<void> showAdvice(String text) async {
+    await _channel.invokeMethod<void>('showAdvice', text);
+  }
+
+  Future<void> logAnalysis(String text) async {
+    await _channel.invokeMethod<void>('logAnalysis', text);
+  }
+
   Future<void> stop() async {
     try {
       await _channel.invokeMethod<bool>('stopCapture');
