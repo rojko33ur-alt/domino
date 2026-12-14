@@ -1,0 +1,65 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.29.3"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Keep Dart sources
+        run: |
+          cp -R lib .dart_src_backup
+
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --project-name domino_coach --org com.example .
+
+      - name: Restore Dart sources and remove generated tests
+        run: |
+          rm -rf lib
+          mv .dart_src_backup lib
+          rm -rf test .dart_src_backup
+
+      - name: Apply Android customization
+        run: |
+          cp native/android/app/src/main/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/kotlin/com/example/domino_coach
+          cp native/android/app/src/main/kotlin/com/example/domino_coach/MainActivity.kt android/app/src/main/kotlin/com/example/domino_coach/MainActivity.kt
+          cp native/android/app/src/main/kotlin/com/example/domino_coach/MediaProjectionService.kt android/app/src/main/kotlin/com/example/domino_coach/MediaProjectionService.kt
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+
+      - name: Analyze sources
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Build release APK (arm64-v8a)
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: domino-coach-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
