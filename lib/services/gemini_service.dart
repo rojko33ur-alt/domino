@@ -94,6 +94,7 @@ class GeminiService {
     );
 
     http.Response response;
+    print('Sending to Gemini...');
     try {
       response = await http
           .post(
@@ -118,6 +119,7 @@ class GeminiService {
       throw GeminiException('تعذر تنفيذ الطلب: $error');
     }
 
+    print('Received from Gemini: ${response.body}');
     if (response.statusCode != 200) {
       throw GeminiException(_friendlyError(response.statusCode, response.body));
     }

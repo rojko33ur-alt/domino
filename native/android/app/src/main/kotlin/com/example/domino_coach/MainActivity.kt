@@ -46,7 +46,27 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "startCapture" -> startCapture(result)
+                "requestOverlay" -> {
+                    if (!Settings.canDrawOverlays(this)) {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    }
+                    result.success(true)
+                }
                 "capture" -> waitForNotificationCapture(result)
+                "captureNow" -> {
+                    if (imageReader == null) {
+                        result.error("not_ready", "لم يبدأ تسجيل الشاشة بعد.", null)
+                    } else {
+                        pendingCapture = result
+                        retries = 0
+                        attemptCapture()
+                    }
+                }
                 "showAdvice" -> {
                     val text = call.arguments as? String ?: "لا توجد نتيجة."
                     startService(

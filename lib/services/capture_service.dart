@@ -15,9 +15,15 @@ class CaptureService {
     }
   }
 
-  Future<Uint8List> capture() async {
+  Future<void> requestOverlay() async {
+    await _channel.invokeMethod<void>('requestOverlay');
+  }
+
+  Future<Uint8List> capture({bool immediate = false}) async {
     try {
-      final bytes = await _channel.invokeMethod<Uint8List>('capture');
+      final bytes = await _channel.invokeMethod<Uint8List>(
+        immediate ? 'captureNow' : 'capture',
+      );
       if (bytes == null || bytes.isEmpty) {
         throw const CaptureException('لم يتم الحصول على لقطة من الشاشة.');
       }

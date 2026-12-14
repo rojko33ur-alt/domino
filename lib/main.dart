@@ -60,13 +60,16 @@ class _CoachScreenState extends State<CoachScreen> {
   final _capture = CaptureService();
   final _gemini = GeminiService();
   bool _busy = false;
-  String _output = 'أدخل مفتاح Gemini، ثم اضغط زر التحليل.';
+  String _output = 'أي نص أو رد يستلمه التطبيق من Gemini سيظهر هنا.';
 
   @override
   void initState() {
     super.initState();
     SettingsService.load().then((settings) {
       if (mounted) _apiKeyController.text = settings.apiKey;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _capture.requestOverlay();
     });
   }
 
@@ -77,7 +80,7 @@ class _CoachScreenState extends State<CoachScreen> {
     super.dispose();
   }
 
-  Future<void> _analyze() async {
+  Future<void> _analyze({bool immediate = false}) async {
     final apiKey = _apiKeyController.text.trim();
     if (apiKey.isEmpty) {
       setState(() => _output = 'أدخل مفتاح Gemini API أولًا.');
@@ -86,7 +89,7 @@ class _CoachScreenState extends State<CoachScreen> {
 
     setState(() {
       _busy = true;
-      _output = 'استعد لمنح إذن تسجيل الشاشة…';
+      _output = immediate ? 'جارٍ اختبار الكاميرا…' : 'جارٍ المراقبة…';
     });
 
     try {
@@ -99,15 +102,19 @@ class _CoachScreenState extends State<CoachScreen> {
         throw const CaptureException('لم يُمنح إذن تسجيل الشاشة.');
       }
       if (!mounted) return;
-      setState(() {
-        _output = 'افتح Pito واجعل يدك والطاولة ظاهرتين، ثم اضغط «تحليل الآن» '
-            'من إشعار التطبيق.';
-      });
-      await _capture.showAdvice(
-        'جاهز لالتقاط Pito. اضغط «تحليل الآن» من الإشعار.',
-      );
+      if (immediate) {
+        setState(() => _output = 'جارٍ التقاط صورة فورية وإرسالها إلى Gemini…');
+      } else {
+        setState(() {
+          _output = 'افتح Pito واجعل يدك والطاولة ظاهرتين، ثم اضغط «تحليل الآن» '
+              'من إشعار التطبيق.';
+        });
+        await _capture.showAdvice(
+          'جاهز لالتقاط Pito. اضغط «تحليل الآن» من الإشعار.',
+        );
+      }
 
-      final image = await _capture.capture();
+      final image = await _capture.capture(immediate: immediate);
       if (!mounted) return;
       setState(() => _output = 'تم الالتقاط. جارٍ إرسال الصورة إلى Gemini…');
       await _capture.showAdvice('تم الالتقاط. جارٍ التحليل عبر Gemini…');
@@ -212,13 +219,27 @@ class _CoachScreenState extends State<CoachScreen> {
               const SizedBox(height: 16),
               const LinearProgressIndicator(),
             ],
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _analyze(immediate: true),
+              icon: const Icon(Icons.photo_camera),
+              label: const Text('اختبار الكاميرا والإرسال فورًا'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+              ),
+            ),
             const SizedBox(height: 20),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
+            Container(
+              height: 280,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                border: Border.all(color: scheme.primary),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: SingleChildScrollView(
                 child: SelectableText(
                   _output,
-                  style: const TextStyle(fontSize: 16, height: 1.8),
+                  style: const TextStyle(fontSize: 17, height: 1.8),
                 ),
               ),
             ),
