@@ -60,6 +60,10 @@ class _CoachScreenState extends State<CoachScreen> {
   final _capture = CaptureService();
   final _gemini = GeminiService();
   bool _busy = false;
+  bool _testing = false;
+  bool _keyValidated = false;
+  String _keyStatus = '';
+  Color? _keyStatusColor;
   String _output = 'أي نص أو رد يستلمه التطبيق من Gemini سيظهر هنا.';
 
   @override
@@ -80,10 +84,50 @@ class _CoachScreenState extends State<CoachScreen> {
     super.dispose();
   }
 
+  Future<void> _testKey() async {
+    final apiKey = _apiKeyController.text.trim();
+    setState(() {
+      _testing = true;
+      _keyValidated = false;
+      _keyStatus = '';
+      _output = 'جارٍ فحص مفتاح Gemini والاتصال بالشبكة…';
+    });
+    try {
+      await _gemini.testKey(apiKey: apiKey);
+      await SettingsService.save(AppSettings(
+        apiKey: apiKey,
+        model: GeminiService.defaultModel,
+      ));
+      await _capture.logTest(true);
+      if (!mounted) return;
+      setState(() {
+        _keyValidated = true;
+        _keyStatus = '✅ المفتاح صحيح والاتصال ناجح';
+        _keyStatusColor = Colors.greenAccent;
+        _output = 'تم التحقق من المفتاح. يمكنك الآن بدء التحليل.';
+      });
+    } catch (error) {
+      await _capture.logTest(false, error.toString());
+      if (!mounted) return;
+      setState(() {
+        _keyValidated = false;
+        _keyStatus = '❌ المفتاح غير صحيح أو هناك مشكلة في الشبكة';
+        _keyStatusColor = Colors.redAccent;
+        _output = error.toString();
+      });
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
   Future<void> _analyze({bool immediate = false}) async {
     final apiKey = _apiKeyController.text.trim();
     if (apiKey.isEmpty) {
       setState(() => _output = 'أدخل مفتاح Gemini API أولًا.');
+      return;
+    }
+    if (!_keyValidated) {
+      setState(() => _output = 'اضغط «فحص المفتاح» وانتظر نجاح الفحص أولًا.');
       return;
     }
 
@@ -106,8 +150,8 @@ class _CoachScreenState extends State<CoachScreen> {
         setState(() => _output = 'جارٍ التقاط صورة فورية وإرسالها إلى Gemini…');
       } else {
         setState(() {
-          _output = 'افتح Pito واجعل يدك والطاولة ظاهرتين، ثم اضغط «تحليل الآن» '
-              'من إشعار التطبيق.';
+          _output = 'جاري تصوير الشاشة... يرجى فتح اللعبة الآن، ثم اضغط '
+              '«تحليل الآن» من إشعار التطبيق.';
         });
         await _capture.showAdvice(
           'جاهز لالتقاط Pito. اضغط «تحليل الآن» من الإشعار.',
@@ -197,19 +241,50 @@ class _CoachScreenState extends State<CoachScreen> {
               style: TextStyle(height: 1.6),
             ),
             const SizedBox(height: 18),
-            TextField(
-              controller: _apiKeyController,
-              obscureText: true,
-              enabled: !_busy,
-              textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(
-                labelText: 'مفتاح Gemini API',
-                hintText: 'AIza…',
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _apiKeyController,
+                    obscureText: true,
+                    enabled: !_busy && !_testing,
+                    textDirection: TextDirection.ltr,
+                    onChanged: (_) => setState(() {
+                      _keyValidated = false;
+                      _keyStatus = '';
+                    }),
+                    decoration: const InputDecoration(
+                      labelText: 'مفتاح Gemini API',
+                      hintText: 'AIza…',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 112,
+                  height: 56,
+                  child: OutlinedButton(
+                    onPressed: (_busy || _testing) ? null : _testKey,
+                    child: Text(_testing ? 'جارٍ…' : 'فحص المفتاح'),
+                  ),
+                ),
+              ],
             ),
+            if (_keyStatus.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  _keyStatus,
+                  style: TextStyle(
+                    color: _keyStatusColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: _busy ? null : _analyze,
+              onPressed: (_busy || _testing) ? null : _analyze,
               icon: const Icon(Icons.auto_awesome),
               label: Text(_busy ? 'جارٍ التنفيذ…' : 'بدء التحليل'),
               style: FilledButton.styleFrom(
@@ -222,7 +297,9 @@ class _CoachScreenState extends State<CoachScreen> {
             ],
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              onPressed: _busy ? null : () => _analyze(immediate: true),
+              onPressed: (_busy || _testing)
+                  ? null
+                  : () => _analyze(immediate: true),
               icon: const Icon(Icons.photo_camera),
               label: const Text('اختبار الكاميرا والإرسال فورًا'),
               style: OutlinedButton.styleFrom(

@@ -79,6 +79,48 @@ class GeminiService {
     );
   }
 
+  Future<void> testKey({
+    required String apiKey,
+    String model = defaultModel,
+  }) async {
+    final key = apiKey.trim();
+    if (key.isEmpty) {
+      throw const GeminiException('أدخل مفتاح Gemini أولًا.');
+    }
+    final uri = Uri.parse(
+      'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key',
+    );
+    print('Testing Gemini API key...');
+    try {
+      final response = await http.post(
+        uri,
+        headers: const {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'contents': [
+            {
+              'role': 'user',
+              'parts': [
+                {'text': 'مرحباً'}
+              ]
+            }
+          ],
+          'generationConfig': {'maxOutputTokens': 8},
+        }),
+      ).timeout(const Duration(seconds: 30));
+      if (response.statusCode != 200) {
+        throw GeminiException(_friendlyError(response.statusCode, response.body));
+      }
+    } on SocketException {
+      throw const GeminiException('لا يوجد اتصال بالإنترنت.');
+    } on HttpException {
+      throw const GeminiException('تعذر الاتصال بخادم Gemini.');
+    } on GeminiException {
+      rethrow;
+    } catch (error) {
+      throw GeminiException('فشل فحص المفتاح: $error');
+    }
+  }
+
   Future<Map<String, dynamic>> _generate({
     required String apiKey,
     required String model,

@@ -80,6 +80,15 @@ class MainActivity : FlutterActivity() {
                     Log.d("PitoAI", "Analysis received: ${call.arguments}")
                     result.success(true)
                 }
+                "logTest" -> {
+                    val success = call.argument<Boolean>("success") ?: false
+                    val error = call.argument<String>("error") ?: ""
+                    Log.d(
+                        "PitoAI",
+                        if (success) "API Test Successful" else "API Test Failed: $error"
+                    )
+                    result.success(true)
+                }
                 "stopCapture" -> {
                     pendingCapture?.error("cancelled", "أُلغي التقاط الشاشة.", null)
                     pendingCapture = null
