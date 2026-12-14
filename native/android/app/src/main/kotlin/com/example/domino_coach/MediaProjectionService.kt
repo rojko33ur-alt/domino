@@ -1,12 +1,15 @@
 package com.example.domino_coach
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
 
@@ -15,11 +18,35 @@ class MediaProjectionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_START -> startProjection(intent)
             ACTION_CAPTURE -> MainActivity.captureFromNotification()
             ACTION_STOP -> MainActivity.cancelFromNotification()
             else -> startForegroundNow()
         }
         return START_NOT_STICKY
+    }
+
+    private fun startProjection(intent: Intent) {
+        startForegroundNow()
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+        @Suppress("DEPRECATION")
+        val data = intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            MainActivity.onProjectionError("بيانات إذن تسجيل الشاشة غير صالحة.")
+            stopSelf()
+            return
+        }
+
+        try {
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val projection = manager.getMediaProjection(resultCode, data)
+            MainActivity.onProjectionReady(projection)
+        } catch (error: Exception) {
+            MainActivity.onProjectionError(
+                error.message ?: "تعذر إنشاء جلسة تسجيل الشاشة."
+            )
+            stopSelf()
+        }
     }
 
     private fun startForegroundNow() {
@@ -91,6 +118,8 @@ class MediaProjectionService : Service() {
         const val ACTION_START = "domino_coach.START"
         const val ACTION_CAPTURE = "domino_coach.CAPTURE"
         const val ACTION_STOP = "domino_coach.STOP"
+        const val EXTRA_RESULT_CODE = "domino_coach.RESULT_CODE"
+        const val EXTRA_RESULT_DATA = "domino_coach.RESULT_DATA"
         private const val CHANNEL_ID = "domino_capture"
         private const val NOTIFICATION_ID = 4711
     }
